@@ -1,0 +1,79 @@
+# === Global ===
+.DS_Store
+Thumbs.db
+*.log
+logs/
+temp/
+tmp/
+
+# === Secrets & Environment ===
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.jks
+item-secret.json
+client_secret.json
+credentials.json
+auth.json
+
+# === Backend (Java/Maven) ===
+backend/target/
+backend/*.iml
+backend/.idea/
+backend/.vscode/
+backend/.mvn/wrapper/maven-wrapper.properties
+backend/mvnw
+backend/mvnw.cmd
+*.class
+*.jar
+*.war
+*.ear
+backend/src/main/resources/application.properties
+backend/src/main/resources/application-*.properties
+backend/src/main/resources/application.yml
+backend/src/main/resources/application-*.yml
+!backend/src/main/resources/application-example.properties
+
+# === Frontend (Node/React) ===
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.env.local
+frontend/.env.development.local
+frontend/.env.test.local
+frontend/.env.production.local
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+
+# === AI Service (Python) ===
+ai_service/venv/
+ai_service/__pycache__/
+ai_service/*.py[cod]
+ai_service/.pytest_cache/
+ai_service/.coverage
+ai_service/htmlcov/
+ai_service/cov.xml
+ai_service/.mypy_cache/
+ai_service/data/
+!ai_service/data/.gitkeep
+ai_service/faiss_index/
+ai_service/chroma_db/
+ai_service/models/
+
+# === IDEs ===
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# === Temporary & Scratch Files ===
+RUN_NOW.md
+FIX_APPLIED.md
+CHROMA_FIX.md
+CLEAN_SETUP.md
+*.bak
+*.tmp
