@@ -31,6 +31,7 @@ class ChatRequest(BaseModel):
     query: str = Field(..., description="User's question")
     history: Optional[List[MessageDto]] = Field(default_factory=list, description="Chat history")
     attachments: Optional[List[AttachmentDto]] = Field(default_factory=list, description="Attached files")
+    user_id: Optional[str] = Field(None, description="User ID for tracking")
 
 
 class ChatResponse(BaseModel):
@@ -71,6 +72,16 @@ class StatsResponse(BaseModel):
     cache_stats: dict = {}
     vector_count: int = 0
     documents_count: int = 0
+
+
+class UnfoundQueryResponse(BaseModel):
+    id: int
+    query: str
+    created_at: str
+    status: str
+    resolution_details: Optional[str] = None
+    user_id: Optional[str] = None
+    bot_response: Optional[str] = None
 
 
 # ─── Web / API Schemas ──────────────────────────────────

@@ -126,6 +126,10 @@ class Guardrails:
             return True
 
         # Signal 2: response text patterns indicating not found
+        return self.is_response_negative(response)
+
+    def is_response_negative(self, response: str) -> bool:
+        """Check if response contains patterns indicating 'not found'."""
         unfound_patterns = [
             "could not find",
             "not found in",

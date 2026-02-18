@@ -104,10 +104,14 @@ _INTENT_PATTERNS: dict[Intent, list[Tuple[re.Pattern, float]]] = {
         (re.compile(r"^(wrong|incorrect|nope)\s*[!.]*$", re.I), 0.9),
     ],
     Intent.HELP: [
-        (re.compile(r"^(help|help\s+me|i\s+need\s+help)\s*[!?]*$", re.I), 1.0),
+        (re.compile(r"^(help|help\s+me|i\s+need\s+help)(\s+please)?\s*[!?]*$", re.I), 1.0),
         (re.compile(r"\b(what\s+can\s+you\s+(do|help)|how\s+can\s+you\s+help)\b", re.I), 0.9),
         (re.compile(r"\b(what\s+are\s+your\s+(capabilities|features|functions))\b", re.I), 0.9),
         (re.compile(r"\b(how\s+does\s+this\s+work|how\s+to\s+use)\b", re.I), 0.8),
+        # New patterns for vague help requests
+        (re.compile(r"^(can|could|will|would)\s+you\s+(please\s+)?help\s*(me|us)?\??$", re.I), 1.0),
+        (re.compile(r"^you\s+can\s+help\s*(me|us)?\??$", re.I), 1.0),
+        (re.compile(r"^(do|can)\s+you\s+assist\s*(me|us)?\??$", re.I), 1.0),
     ],
     Intent.IDENTITY: [
         (re.compile(r"\b(who\s+are\s+you|what\s+are\s+you|your\s+name|introduce\s+yourself)\b", re.I), 1.0),

@@ -17,11 +17,14 @@ from core.interfaces.document_processor import DocumentProcessor
 from core.interfaces.llm_provider import LLMProvider
 from providers.gemini_llm import GeminiLLM
 from providers.openai_llm import OpenAILLM
+from providers.openrouter_llm import OpenRouterLLM
 from providers.huggingface_llm import HuggingFaceLLM
 from providers.load_balancer import LLMLoadBalancer
 from providers.gemini_embeddings import GeminiEmbeddings
 from providers.voyage_embeddings import VoyageEmbeddings
 from providers.voyage_reranker import VoyageReranker
+from providers.openrouter_embeddings import OpenRouterEmbeddings
+from providers.fallback_embeddings import FallbackEmbeddingProvider
 from providers.faiss_store import FAISSStore
 from providers.local_document_store import LocalDocumentStore
 from providers.memory_cache import MemoryCache
@@ -200,6 +203,11 @@ class ServiceFactory:
         return self._rag_config
 
     @property
+    def retriever(self) -> Retriever:
+        self._ensure_initialized()
+        return self._retriever
+
+    @property
     def settings(self) -> Settings:
         return self._settings
 
@@ -268,6 +276,27 @@ class ServiceFactory:
                 )
                 providers.append(gemini)
 
+        # --- Build OpenRouter provider ---
+        if strategy == "openrouter":
+            if s.openrouter_api_key:
+                openrouter = OpenRouterLLM(
+                    api_key=s.openrouter_api_key,
+                    model_name=s.openrouter_model,
+                    site_url=s.openrouter_site_url,
+                    site_name=s.openrouter_site_name,
+                    default_temperature=s.llm_temperature,
+                )
+                providers.append(openrouter)
+            else:
+                logger.warning("OpenRouter strategy selected but OPENROUTER_API_KEY is missing. Falling back to Gemini.")
+                gemini = GeminiLLM(
+                    api_key=s.google_api_key,
+                    model_name=s.gemini_primary_model,
+                    fallback_models=[m.strip() for m in s.gemini_fallback_models.split(",") if m.strip()],
+                    default_temperature=s.llm_temperature,
+                )
+                providers.append(gemini)
+
         if not providers:
             raise RuntimeError("No LLM providers configured. Check your settings.")
 
@@ -288,10 +317,27 @@ class ServiceFactory:
         provider_type = self._rag_config.embedding_provider.lower()
         
         if provider_type == "voyage" and s.voyage_api_key:
-            return VoyageEmbeddings(
+            voyage = VoyageEmbeddings(
                 api_key=s.voyage_api_key,
                 model_name=s.voyage_embedding_model,
             )
+            
+            # Add OpenRouter Fallback if key exists
+            if s.openrouter_api_key:
+                logger.info("Configuring Voyage embeddings with OpenRouter fallback (dim=1024)")
+                openrouter = OpenRouterEmbeddings(
+                    api_key=s.openrouter_api_key,
+                    model_name=s.openrouter_embedding_model,
+                    dimensions=1024, # Force match Voyage-4-large/3 dimension
+                    site_url=s.openrouter_site_url,
+                    site_name=s.openrouter_site_name,
+                )
+                return FallbackEmbeddingProvider(
+                    primary=voyage,
+                    fallback=openrouter,
+                )
+            
+            return voyage
         
         # Default to Gemini
         return GeminiEmbeddings(

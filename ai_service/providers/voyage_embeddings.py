@@ -27,6 +27,10 @@ class VoyageEmbeddings(EmbeddingProvider):
         self._model_name = model_name
         logger.info("VoyageEmbeddings initialized with model: %s (REST mode)", model_name)
 
+    @property
+    def provider_name(self) -> str:
+        return "voyage"
+
     async def embed_text(self, text: str) -> List[float]:
         """Embed a single text string (for document indexing)."""
         try:

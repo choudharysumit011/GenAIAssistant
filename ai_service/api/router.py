@@ -23,12 +23,15 @@ from api.schemas import (
     StatsResponse,
     WebIngestRequest,
     ApiIngestRequest,
+    UnfoundQueryResponse,
 )
 from core.interfaces.vector_store import DocumentChunk
 from factory import ServiceFactory
 from providers.document_processors.web_processor import WebProcessor
 from providers.document_processors.api_processor import ApiProcessor
+from services.feedback_service import FeedbackService
 import httpx
+from fastapi import BackgroundTasks
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +44,18 @@ _factory: ServiceFactory | None = None
 def set_factory(factory: ServiceFactory) -> None:
     """Set the service factory (called once at startup)."""
     global _factory
+    global _factory
     _factory = factory
+    # Initialize feedback service
+    global _feedback_service
+    _feedback_service = FeedbackService()
+
+_feedback_service: FeedbackService | None = None
+
+def _get_feedback_service() -> FeedbackService:
+    if _feedback_service is None:
+        raise HTTPException(status_code=503, detail="Feedback service not initialized")
+    return _feedback_service
 
 
 def _get_factory() -> ServiceFactory:
@@ -72,6 +86,20 @@ async def chat(request: ChatRequest):
             user_query=request.query,
             chat_history=history,
         )
+
+
+
+        # Agent-Review Logic: Track unfound queries
+        if result.is_unfound:
+            feedback = _get_feedback_service()
+            await feedback.add_unfound(
+                query=request.query,
+                context={
+                    "history_len": len(history),
+                    "user_id": request.user_id,
+                    "bot_response": result.answer
+                }
+            )
 
         return ChatResponse(
             answer=result.answer,
@@ -147,6 +175,15 @@ async def ingest_knowledge(file: UploadFile = File(...)):
             "Ingested document: %s → %d chunks",
             filename, len(chunks)
         )
+
+        
+        # Agent-Review Logic: Reassess pending queries
+        feedback = _get_feedback_service()
+        # Trigger background reassessment
+        # background_tasks.add_task(feedback.reassess_pending, factory.retriever)
+        # For now, just fire and forget loop
+        import asyncio
+        asyncio.create_task(feedback.reassess_pending(factory.retriever))
 
         return IngestResponse(
             status="success",
@@ -322,4 +359,24 @@ async def reload_config():
     factory = _get_factory()
     factory.rag_config.reload()
     logger.info("RAG config reloaded")
+    logger.info("RAG config reloaded")
     return {"status": "config reloaded"}
+
+
+@router.get("/agent-review", response_model=list[UnfoundQueryResponse])
+async def agent_review():
+    """Get list of pending unfound queries."""
+    feedback = _get_feedback_service()
+    pending = await feedback.get_pending()
+    return [
+        UnfoundQueryResponse(
+            id=p.id,
+            query=p.query,
+            created_at=p.created_at,
+            status=p.status,
+            resolution_details=p.resolution_details,
+            user_id=p.context.get("user_id"),
+            bot_response=p.context.get("bot_response"),
+        )
+        for p in pending
+    ]

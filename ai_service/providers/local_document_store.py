@@ -34,9 +34,9 @@ class LocalDocumentStore(DocumentStore):
         self._base_path.mkdir(parents=True, exist_ok=True)
         logger.info("LocalDocumentStore initialized at: %s", self._base_path)
 
-    async def store(self, filename: str, content: bytes) -> StoredDocument:
+    async def store(self, filename: str, content: bytes, metadata: dict = None) -> StoredDocument:
         """Store a document on the local filesystem."""
-        doc_id = str(uuid.uuid4())
+        doc_id = metadata.get("id") if metadata else str(uuid.uuid4())
         doc_dir = self._base_path / doc_id
         doc_dir.mkdir(parents=True, exist_ok=True)
 
@@ -44,6 +44,10 @@ class LocalDocumentStore(DocumentStore):
         file_path = doc_dir / filename
         with open(file_path, "wb") as f:
             f.write(content)
+
+    async def save(self, file_name: str, content: bytes, metadata: dict = None) -> StoredDocument:
+        """Alias for store(), for backward compatibility with router.py."""
+        return await self.store(filename=file_name, content=content, metadata=metadata)
 
         # Determine file type
         file_type = Path(filename).suffix.lower()

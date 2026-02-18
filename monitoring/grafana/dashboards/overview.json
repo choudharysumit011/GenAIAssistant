@@ -121,7 +121,7 @@
             }
         },
         {
-            "title": "🤖 LLM Model Metrics",
+            "title": "🤖 LLM Provider Metrics (Gemini / OpenAI / OpenRouter / HuggingFace)",
             "type": "row",
             "gridPos": {
                 "h": 1,

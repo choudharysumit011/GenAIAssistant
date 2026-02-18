@@ -1,17 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
-import { Upload, AlertCircle, ThumbsUp, ThumbsDown, Globe, Server } from 'lucide-react';
+import { Upload, AlertCircle, ThumbsUp, ThumbsDown, Globe, Server, CheckCircle, RefreshCw, Search, MessageSquare, Database, Activity, LogOut, Workflow } from 'lucide-react';
 
 const DevDashboard = () => {
     const [activeTab, setActiveTab] = useState('knowledge');
     const [file, setFile] = useState(null);
     const [uploadStatus, setUploadStatus] = useState('');
-    const [unfoundMessages, setUnfoundMessages] = useState([]);
-    const [feedbackMessages, setFeedbackMessages] = useState([]);
-    const [historyMessages, setHistoryMessages] = useState([]);
-    const [selectedSession, setSelectedSession] = useState(null);
-    const [sessionMessages, setSessionMessages] = useState([]);
+
+    // Agent Review State
+    const [reviewQueries, setReviewQueries] = useState([]);
+    const [reviewLoading, setReviewLoading] = useState(false);
 
     // Knowledge Ingestion State
     const [ingestTab, setIngestTab] = useState('docs');
@@ -22,15 +21,33 @@ const DevDashboard = () => {
     const [apiHeaders, setApiHeaders] = useState('');
     const [apiBody, setApiBody] = useState('');
 
+    const fetchReviewQueries = async () => {
+        setReviewLoading(true);
+        try {
+            const res = await axios.get("http://localhost:8000/agent-review");
+            setReviewQueries(res.data);
+        } catch (err) {
+            console.error("Failed to fetch agent review:", err);
+        } finally {
+            setReviewLoading(false);
+        }
+    };
+
+    // Poll for review queries when tab is active
+    useEffect(() => {
+        if (activeTab === 'review') {
+            fetchReviewQueries();
+            const interval = setInterval(fetchReviewQueries, 30000); // 30s poll
+            return () => clearInterval(interval);
+        }
+    }, [activeTab]);
+
     const handleWebIngest = async (e) => {
         e.preventDefault();
         setIsUploading(true);
         setUploadStatus('Starting web crawl...');
         try {
-            const token = localStorage.getItem('token');
-            await axios.post('/api/admin/ingest-web', { url: webUrl }, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
+            await axios.post('http://localhost:8000/ingest_web', { url: webUrl });
             setUploadStatus('Web ingestion started successfully!');
             setWebUrl('');
         } catch (err) {
@@ -46,17 +63,14 @@ const DevDashboard = () => {
         setIsUploading(true);
         setUploadStatus('Starting API ingestion...');
         try {
-            const token = localStorage.getItem('token');
             const headers = apiHeaders ? JSON.parse(apiHeaders) : {};
             const body = apiBody ? JSON.parse(apiBody) : {};
 
-            await axios.post('/api/admin/ingest-api', {
+            await axios.post('http://localhost:8000/ingest_api', {
                 url: apiUrl,
                 method: apiMethod,
                 headers,
                 body
-            }, {
-                headers: { Authorization: `Bearer ${token}` }
             });
             setUploadStatus('API ingestion started successfully!');
             setApiUrl('');
@@ -70,67 +84,6 @@ const DevDashboard = () => {
         }
     };
 
-    useEffect(() => {
-        if (activeTab === 'review') fetchUnfound();
-        if (activeTab === 'feedback') fetchFeedback();
-        if (activeTab === 'history') fetchHistory();
-    }, [activeTab]);
-
-    const fetchUnfound = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const res = await axios.get('/api/admin/unfound', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setUnfoundMessages(Array.isArray(res.data) ? res.data : []);
-        } catch (err) {
-            console.error(err);
-            setUnfoundMessages([]);
-        }
-    };
-
-    const fetchFeedback = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const res = await axios.get('/api/admin/feedback', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setFeedbackMessages(Array.isArray(res.data) ? res.data : []);
-        } catch (err) {
-            console.error(err);
-            setFeedbackMessages([]);
-        }
-    };
-
-    const fetchHistory = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const res = await axios.get('/api/admin/sessions', {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setHistoryMessages(Array.isArray(res.data) ? res.data : []);
-            setSelectedSession(null);
-        } catch (err) {
-            console.error(err);
-            setHistoryMessages([]);
-        }
-    };
-
-    const fetchSessionMessages = async (sessionId) => {
-        try {
-            const token = localStorage.getItem('token');
-            const res = await axios.get(`/api/admin/sessions/${sessionId}/messages`, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            setSessionMessages(Array.isArray(res.data) ? res.data : []);
-            const session = historyMessages.find(s => s.id === sessionId);
-            setSelectedSession(session);
-        } catch (err) {
-            console.error(err);
-            setSessionMessages([]);
-        }
-    };
-
     const handleUpload = async (e) => {
         e.preventDefault();
         if (!file) return;
@@ -139,10 +92,8 @@ const DevDashboard = () => {
         formData.append('file', file);
 
         try {
-            const token = localStorage.getItem('token');
-            await axios.post('/api/admin/knowledge', formData, {
+            await axios.post('http://localhost:8000/ingest_knowledge', formData, {
                 headers: {
-                    Authorization: `Bearer ${token}`,
                     'Content-Type': 'multipart/form-data'
                 }
             });
@@ -153,362 +104,283 @@ const DevDashboard = () => {
         }
     };
 
-    const tabBtnStyle = (isActive) => ({
-        backgroundColor: isActive ? 'var(--bg-tertiary)' : 'transparent',
-        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-    });
-
     return (
-        <div
-            className="flex-1 h-screen overflow-y-auto p-8 transition-colors duration-300"
-            style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
-        >
-            <h1 className="text-3xl font-bold mb-8">Developer Dashboard</h1>
-
-            <div className="flex gap-4 mb-8 border-b pb-4" style={{ borderColor: 'var(--border-secondary)' }}>
-                {['knowledge', 'review', 'feedback', 'history'].map(tab => (
-                    <button
-                        key={tab}
-                        onClick={() => setActiveTab(tab)}
-                        className="px-4 py-2 rounded-lg transition-colors capitalize"
-                        style={tabBtnStyle(activeTab === tab)}
-                        onMouseEnter={e => { if (activeTab !== tab) e.currentTarget.style.backgroundColor = 'var(--bg-hover)'; }}
-                        onMouseLeave={e => { if (activeTab !== tab) e.currentTarget.style.backgroundColor = 'transparent'; }}
-                    >
-                        {tab === 'knowledge' ? 'Knowledge Base' : tab === 'review' ? 'Review Queue' : tab.charAt(0).toUpperCase() + tab.slice(1)}
-                    </button>
-                ))}
-            </div>
-
-            {activeTab === 'knowledge' && (
-                <div className="max-w-xl">
-                    <h2 className="text-xl font-semibold mb-4">Knowledge Base Ingestion</h2>
-
-                    {/* Ingestion Type Tabs */}
-                    <div className="flex gap-2 mb-6 p-1 rounded-lg border w-fit" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-secondary)' }}>
-                        {['docs', 'web', 'api'].map(type => (
-                            <button
-                                key={type}
-                                onClick={() => setIngestTab(type)}
-                                className="px-4 py-1.5 rounded-md text-sm font-medium transition-all"
-                                style={{
-                                    backgroundColor: ingestTab === type ? 'var(--bg-tertiary)' : 'transparent',
-                                    color: ingestTab === type ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                    boxShadow: ingestTab === type ? '0 1px 2px rgba(0,0,0,0.1)' : 'none'
-                                }}
-                            >
-                                {type === 'docs' ? 'Documents' : type === 'web' ? 'Website' : 'API Endpoint'}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="p-6 rounded-xl border transition-colors" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-secondary)' }}>
-
-                        {/* 1. DOCUMENT UPLOAD */}
-                        {ingestTab === 'docs' && (
-                            <form onSubmit={handleUpload} className="space-y-4">
-                                <div className="border-2 border-dashed rounded-lg p-8 text-center transition-colors hover:bg-[var(--bg-hover)]" style={{ borderColor: 'var(--border-secondary)' }}>
-                                    <input
-                                        type="file"
-                                        onChange={(e) => setFile(e.target.files[0])}
-                                        className="hidden"
-                                        id="doc-upload"
-                                        accept=".pdf,.txt,.md"
-                                    />
-                                    <label htmlFor="doc-upload" className="cursor-pointer flex flex-col items-center gap-2">
-                                        <Upload size={32} style={{ color: 'var(--text-muted)' }} />
-                                        <span style={{ color: 'var(--text-secondary)' }}>{file ? file.name : "Click to upload PDF/Text"}</span>
-                                    </label>
-                                </div>
-                                <button
-                                    type="submit"
-                                    disabled={!file || isUploading}
-                                    className="w-full py-2 rounded-lg text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-                                    style={{ backgroundColor: 'var(--accent)' }}
-                                >
-                                    {isUploading ? 'Uploading...' : 'Upload Document'}
-                                </button>
-                            </form>
-                        )}
-
-                        {/* 2. WEBSITE CRAWL */}
-                        {ingestTab === 'web' && (
-                            <form onSubmit={handleWebIngest} className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-semibold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>Website URL</label>
-                                    <input
-                                        type="url"
-                                        placeholder="https://example.com/docs"
-                                        value={webUrl}
-                                        onChange={(e) => setWebUrl(e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border bg-transparent focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                                        style={{ borderColor: 'var(--border-input)', color: 'var(--text-primary)' }}
-                                        required
-                                    />
-                                </div>
-                                <button
-                                    type="submit"
-                                    disabled={!webUrl || isUploading}
-                                    className="w-full py-2 rounded-lg text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-                                    style={{ backgroundColor: 'var(--accent)' }}
-                                >
-                                    {isUploading ? 'Crawling...' : 'Ingest Website'} <Globe size={16} />
-                                </button>
-                            </form>
-                        )}
-
-                        {/* 3. API INGESTION */}
-                        {ingestTab === 'api' && (
-                            <form onSubmit={handleApiIngest} className="space-y-4">
-                                <div className="flex gap-2">
-                                    <div className="w-1/4">
-                                        <label className="block text-xs font-semibold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>Method</label>
-                                        <select
-                                            value={apiMethod}
-                                            onChange={(e) => setApiMethod(e.target.value)}
-                                            className="w-full px-3 py-2 rounded-lg border bg-transparent focus:outline-none"
-                                            style={{ borderColor: 'var(--border-input)', color: 'var(--text-primary)' }}
-                                        >
-                                            <option value="GET">GET</option>
-                                            <option value="POST">POST</option>
-                                        </select>
-                                    </div>
-                                    <div className="flex-1">
-                                        <label className="block text-xs font-semibold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>API Endpoint</label>
-                                        <input
-                                            type="url"
-                                            placeholder="https://api.example.com/v1/data"
-                                            value={apiUrl}
-                                            onChange={(e) => setApiUrl(e.target.value)}
-                                            className="w-full px-3 py-2 rounded-lg border bg-transparent focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                                            style={{ borderColor: 'var(--border-input)', color: 'var(--text-primary)' }}
-                                            required
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>Headers (JSON)</label>
-                                    <textarea
-                                        placeholder='{"Authorization": "Bearer token"}'
-                                        value={apiHeaders}
-                                        onChange={(e) => setApiHeaders(e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border bg-transparent focus:outline-none focus:ring-1 focus:ring-[var(--accent)] text-sm font-mono h-20"
-                                        style={{ borderColor: 'var(--border-input)', color: 'var(--text-primary)' }}
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-semibold uppercase mb-1" style={{ color: 'var(--text-secondary)' }}>Body (JSON - Optional)</label>
-                                    <textarea
-                                        placeholder='{"query": "data"}'
-                                        value={apiBody}
-                                        onChange={(e) => setApiBody(e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border bg-transparent focus:outline-none focus:ring-1 focus:ring-[var(--accent)] text-sm font-mono h-20"
-                                        style={{ borderColor: 'var(--border-input)', color: 'var(--text-primary)' }}
-                                    />
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={!apiUrl || isUploading}
-                                    className="w-full py-2 rounded-lg text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-                                    style={{ backgroundColor: 'var(--accent)' }}
-                                >
-                                    {isUploading ? 'Fetching...' : 'Ingest API Data'} <Server size={16} />
-                                </button>
-                            </form>
-                        )}
-
-                        {uploadStatus && (
-                            <div className={`mt-4 p-3 rounded-lg text-sm text-center border ${uploadStatus.includes('failed') ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-green-500/10 border-green-500/20 text-green-400'}`}>
-                                {uploadStatus}
+        <div className="min-h-screen bg-gray-900 text-white font-sans selection:bg-blue-500/30">
+            {/* Navigation */}
+            <nav className="border-b border-gray-800 bg-gray-900/50 backdrop-blur-xl sticky top-0 z-50">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex items-center justify-between h-16">
+                        <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                                <Workflow className="w-5 h-5 text-white" />
                             </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {activeTab === 'review' && (
-                <div className="space-y-4">
-                    <h2 className="text-xl font-semibold mb-4">Unfound Queries</h2>
-                    {unfoundMessages.length === 0 ? (
-                        <p style={{ color: 'var(--text-muted)' }}>No unfound queries.</p>
-                    ) : (
-                        unfoundMessages.map((msg) => (
-                            <div key={msg.id} className="p-4 rounded-lg border transition-colors" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-secondary)' }}>
-                                <div className="flex items-start gap-3">
-                                    <AlertCircle className="text-yellow-500 shrink-0 mt-1" size={20} />
-                                    <div>
-                                        {msg.userQuery && (
-                                            <p className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>User asked: "{msg.userQuery}"</p>
-                                        )}
-                                        <p className="mb-2" style={{ color: 'var(--text-secondary)' }}>Response: {msg.content}</p>
-                                        {msg.missingInfo && (
-                                            <div className="bg-yellow-900/30 border border-yellow-700/50 p-3 rounded-lg mb-2">
-                                                <p className="text-sm text-yellow-200 font-semibold">Missing Knowledge:</p>
-                                                <p className="text-sm text-yellow-100">{msg.missingInfo}</p>
-                                            </div>
-                                        )}
-                                        <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Session ID: {msg.session?.id} | Time: {msg.timestamp}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
-            )}
-
-            {activeTab === 'feedback' && (
-                <div className="space-y-4">
-                    <h2 className="text-xl font-semibold mb-4">User Feedback</h2>
-
-                    {/* Rating Meter */}
-                    <div className="p-6 rounded-lg mb-6 flex items-center justify-between border transition-colors" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-secondary)' }}>
-                        <div>
-                            <p className="text-sm mb-1" style={{ color: 'var(--text-muted)' }}>Overall System Rating</p>
-                            <div className="flex items-baseline gap-2">
-                                <span className="text-4xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                                    {feedbackMessages.length > 0
-                                        ? Math.round((feedbackMessages.filter(m => m.feedback?.rating === 'LIKE').length / feedbackMessages.length) * 100)
-                                        : 0}%
-                                </span>
-                                <span className="text-sm" style={{ color: 'var(--text-faint)' }}>Positive Feedback</span>
-                            </div>
+                            <span className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">
+                                DevConsole
+                            </span>
                         </div>
-                        <div className="flex gap-8">
-                            <div className="text-center">
-                                <p className="text-2xl font-bold text-green-400">{feedbackMessages.filter(m => m.feedback?.rating === 'LIKE').length}</p>
-                                <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Likes</p>
-                            </div>
-                            <div className="text-center">
-                                <p className="text-2xl font-bold text-red-400">{feedbackMessages.filter(m => m.feedback?.rating === 'DISLIKE').length}</p>
-                                <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Dislikes</p>
-                            </div>
-                        </div>
-                    </div>
 
-                    {feedbackMessages.map((msg) => (
-                        <div key={msg.id} className="p-4 rounded-lg border transition-colors" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-secondary)' }}>
-                            <div className="flex justify-between items-start mb-2">
-                                <div className="flex items-center gap-2">
-                                    {msg.feedback?.rating === 'LIKE' ? (
-                                        <span className="bg-green-500/20 text-green-400 px-2 py-1 rounded text-xs font-bold flex items-center gap-1">
-                                            <ThumbsUp size={12} /> LIKE
-                                        </span>
-                                    ) : (
-                                        <span className="bg-red-500/20 text-red-400 px-2 py-1 rounded text-xs font-bold flex items-center gap-1">
-                                            <ThumbsDown size={12} /> DISLIKE
-                                        </span>
-                                    )}
-                                    <span className="text-xs" style={{ color: 'var(--text-faint)' }}>{new Date(msg.timestamp).toLocaleString()}</span>
-                                </div>
-                                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>User: {msg.session?.user?.username}</span>
-                            </div>
-
-                            {msg.feedback?.comment && (
-                                <div className="p-3 rounded border mb-3 transition-colors" style={{ backgroundColor: 'var(--bg-primary)', borderColor: 'var(--border-secondary)' }}>
-                                    <p className="text-sm italic" style={{ color: 'var(--text-secondary)' }}>"{msg.feedback.comment}"</p>
-                                </div>
-                            )}
-
-                            <div className="pl-4 border-l-2" style={{ borderColor: 'var(--border-secondary)' }}>
-                                <p className="text-xs mb-1" style={{ color: 'var(--text-faint)' }}>On Response:</p>
-                                <p className="text-sm line-clamp-2" style={{ color: 'var(--text-muted)' }}>{msg.content}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            {activeTab === 'history' && (
-                <div className="space-y-4">
-                    {!selectedSession ? (
-                        <>
-                            <h2 className="text-xl font-semibold mb-4">Global Chat History (Sessions)</h2>
-
-                            {/* Stats Section */}
-                            <div className="grid grid-cols-2 gap-4 mb-6">
-                                <div className="p-4 rounded-lg border border-green-500/30 transition-colors" style={{ backgroundColor: 'var(--bg-card)' }}>
-                                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Successful Chats</p>
-                                    <p className="text-2xl font-bold text-green-400">
-                                        {historyMessages?.length > 0
-                                            ? Math.round((historyMessages.filter(s => (!s.unfoundQueries || s.unfoundQueries.length === 0)).length / historyMessages.length) * 100)
-                                            : 0}%
-                                    </p>
-                                    <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{historyMessages?.filter(s => (!s.unfoundQueries || s.unfoundQueries.length === 0)).length || 0} sessions</p>
-                                </div>
-                                <div className="p-4 rounded-lg border border-orange-500/30 transition-colors" style={{ backgroundColor: 'var(--bg-card)' }}>
-                                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Unsuccessful Chats</p>
-                                    <p className="text-2xl font-bold text-orange-400">
-                                        {historyMessages?.length > 0
-                                            ? Math.round((historyMessages.filter(s => s.unfoundQueries?.length > 0).length / historyMessages.length) * 100)
-                                            : 0}%
-                                    </p>
-                                    <p className="text-xs" style={{ color: 'var(--text-faint)' }}>{historyMessages?.filter(s => s.unfoundQueries?.length > 0).length || 0} sessions</p>
-                                </div>
-                            </div>
-
-                            {historyMessages.map((session) => (
-                                <div
-                                    key={session.id}
-                                    className={`p-4 rounded-lg cursor-pointer transition-all border ${session.unfoundQueries?.length > 0
-                                        ? 'bg-orange-900/10 border-orange-500/30 hover:bg-orange-900/20'
-                                        : 'bg-green-900/10 border-green-500/30 hover:bg-green-900/20'
-                                        }`}
-                                    onClick={() => fetchSessionMessages(session.id)}
-                                >
-                                    <div className="flex justify-between items-start mb-2">
-                                        <div className="flex items-center gap-2">
-                                            <div className={`w-2 h-2 rounded-full ${session.unfoundQueries?.length > 0 ? 'bg-orange-500' : 'bg-green-500'}`}></div>
-                                            <span className="font-bold text-lg" style={{ color: 'var(--text-primary)' }}>{session.title || 'New Chat'}</span>
-                                        </div>
-                                        <span className="text-xs" style={{ color: 'var(--text-faint)' }}>{new Date(session.updatedAt).toLocaleString()}</span>
-                                    </div>
-                                    <p className="text-sm pl-4" style={{ color: 'var(--text-muted)' }}>User: {session.user?.username} | Team: {session.user?.teamName}</p>
-                                    <p className="text-xs mt-1 pl-4" style={{ color: 'var(--text-faint)' }}>Session ID: {session.id}</p>
-                                </div>
-                            ))}
-                        </>
-                    ) : (
-                        <div className="h-full flex flex-col">
-                            <button
-                                onClick={() => setSelectedSession(null)}
-                                className="mb-4 text-sm flex items-center gap-2 hover:opacity-70"
-                                style={{ color: 'var(--text-muted)' }}
-                            >
-                                &larr; Back to Sessions
-                            </button>
-                            <h2 className="text-xl font-semibold mb-4">Session: {selectedSession.title}</h2>
-                            <div className="flex-1 overflow-y-auto space-y-4 pr-2">
-                                {sessionMessages.map((msg) => (
-                                    <div
-                                        key={msg.id}
-                                        className="p-4 rounded-lg transition-colors"
-                                        style={{
-                                            backgroundColor: msg.role === 'user' ? 'var(--msg-user-bg)' : 'var(--msg-bot-bg)',
-                                        }}
+                        <div className="flex items-center gap-4">
+                            <div className="flex bg-gray-800 rounded-lg p-1">
+                                {[
+                                    { id: 'knowledge', icon: Database, label: 'Knowledge' },
+                                    { id: 'review', icon: Search, label: 'Agent Review' },
+                                    { id: 'monitor', icon: Activity, label: 'Monitor' }
+                                ].map((tab) => (
+                                    <button
+                                        key={tab.id}
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`flex items-center gap-2 px-4 py-2 rounded-md transition-all text-sm font-medium ${activeTab === tab.id
+                                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25'
+                                            : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                                            }`}
                                     >
-                                        <div className="flex justify-between items-start mb-2">
-                                            <span className={`text-xs font-bold px-2 py-1 rounded text-white ${msg.role === 'user' ? 'bg-blue-600' : 'bg-green-600'}`}>
-                                                {msg.role.toUpperCase()}
-                                            </span>
-                                            <span className="text-xs" style={{ color: 'var(--text-faint)' }}>{new Date(msg.timestamp).toLocaleString()}</span>
-                                        </div>
-                                        <div className="prose max-w-none" style={{ color: 'var(--text-secondary)' }}>
-                                            {msg.role === 'assistant' ? (
-                                                <ReactMarkdown>{msg.content}</ReactMarkdown>
-                                            ) : (
-                                                <p>{msg.content}</p>
-                                            )}
-                                        </div>
-                                    </div>
+                                        <tab.icon className="w-4 h-4" />
+                                        {tab.label}
+                                    </button>
                                 ))}
                             </div>
                         </div>
-                    )}
+                    </div>
                 </div>
-            )}
+            </nav>
+
+            {/* Main Content */}
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <div className="h-[calc(100vh-8rem)]">
+
+                    {/* --- KNOWLEDGE TAB --- */}
+                    {activeTab === 'knowledge' && (
+                        <div className="max-w-2xl mx-auto">
+                            <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
+                                <Database className="text-blue-400" /> Knowledge Base Ingestion
+                            </h2>
+
+                            {/* Ingestion Type Tabs */}
+                            <div className="flex gap-2 mb-6 p-1 rounded-lg border border-gray-700 bg-gray-800 w-fit">
+                                {['docs', 'web', 'api'].map(type => (
+                                    <button
+                                        key={type}
+                                        onClick={() => setIngestTab(type)}
+                                        className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${ingestTab === type
+                                            ? 'bg-gray-700 text-white shadow-sm'
+                                            : 'text-gray-400 hover:text-white'
+                                            }`}
+                                    >
+                                        {type === 'docs' ? 'Documents' : type === 'web' ? 'Website' : 'API Endpoint'}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="p-6 rounded-xl border border-gray-700 bg-gray-800/50">
+                                {/* 1. DOCUMENT UPLOAD */}
+                                {ingestTab === 'docs' && (
+                                    <form onSubmit={handleUpload} className="space-y-4">
+                                        <div className="border-2 border-dashed border-gray-600 rounded-lg p-8 text-center hover:bg-gray-700/50 transition-colors">
+                                            <input
+                                                type="file"
+                                                onChange={(e) => setFile(e.target.files[0])}
+                                                className="hidden"
+                                                id="doc-upload"
+                                                accept=".pdf,.txt,.md,.docx"
+                                            />
+                                            <label htmlFor="doc-upload" className="cursor-pointer flex flex-col items-center gap-2">
+                                                <Upload size={32} className="text-gray-400" />
+                                                <span className="text-gray-400">{file ? file.name : "Click to upload files"}</span>
+                                            </label>
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={!file || isUploading}
+                                            className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors"
+                                        >
+                                            {isUploading ? 'Uploading...' : 'Upload Document'}
+                                        </button>
+                                    </form>
+                                )}
+
+                                {/* 2. WEBSITE CRAWL */}
+                                {ingestTab === 'web' && (
+                                    <form onSubmit={handleWebIngest} className="space-y-4">
+                                        <div>
+                                            <label className="block text-xs font-semibold uppercase text-gray-500 mb-1">Website URL</label>
+                                            <input
+                                                type="url"
+                                                placeholder="https://example.com/docs"
+                                                value={webUrl}
+                                                onChange={(e) => setWebUrl(e.target.value)}
+                                                className="w-full px-3 py-2 rounded-lg border border-gray-600 bg-gray-900 focus:outline-none focus:border-blue-500"
+                                                required
+                                            />
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={!webUrl || isUploading}
+                                            className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                                        >
+                                            {isUploading ? 'Crawling...' : 'Ingest Website'} <Globe size={16} />
+                                        </button>
+                                    </form>
+                                )}
+
+                                {/* 3. API INGESTION */}
+                                {ingestTab === 'api' && (
+                                    <form onSubmit={handleApiIngest} className="space-y-4">
+                                        <div className="flex gap-2">
+                                            <div className="w-1/4">
+                                                <label className="block text-xs font-semibold uppercase text-gray-500 mb-1">Method</label>
+                                                <select
+                                                    value={apiMethod}
+                                                    onChange={(e) => setApiMethod(e.target.value)}
+                                                    className="w-full px-3 py-2 rounded-lg border border-gray-600 bg-gray-900 focus:outline-none focus:border-blue-500"
+                                                >
+                                                    <option value="GET">GET</option>
+                                                    <option value="POST">POST</option>
+                                                </select>
+                                            </div>
+                                            <div className="flex-1">
+                                                <label className="block text-xs font-semibold uppercase text-gray-500 mb-1">API Endpoint</label>
+                                                <input
+                                                    type="url"
+                                                    placeholder="https://api.example.com/v1/data"
+                                                    value={apiUrl}
+                                                    onChange={(e) => setApiUrl(e.target.value)}
+                                                    className="w-full px-3 py-2 rounded-lg border border-gray-600 bg-gray-900 focus:outline-none focus:border-blue-500"
+                                                    required
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold uppercase text-gray-500 mb-1">Headers (JSON)</label>
+                                            <textarea
+                                                placeholder='{"Authorization": "Bearer token"}'
+                                                value={apiHeaders}
+                                                onChange={(e) => setApiHeaders(e.target.value)}
+                                                className="w-full px-3 py-2 rounded-lg border border-gray-600 bg-gray-900 focus:outline-none focus:border-blue-500 font-mono text-sm h-20"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold uppercase text-gray-500 mb-1">Body (JSON - Optional)</label>
+                                            <textarea
+                                                placeholder='{"query": "data"}'
+                                                value={apiBody}
+                                                onChange={(e) => setApiBody(e.target.value)}
+                                                className="w-full px-3 py-2 rounded-lg border border-gray-600 bg-gray-900 focus:outline-none focus:border-blue-500 font-mono text-sm h-20"
+                                            />
+                                        </div>
+
+                                        <button
+                                            type="submit"
+                                            disabled={!apiUrl || isUploading}
+                                            className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                                        >
+                                            {isUploading ? 'Fetching...' : 'Ingest API Data'} <Server size={16} />
+                                        </button>
+                                    </form>
+                                )}
+
+                                {uploadStatus && (
+                                    <div className={`mt-4 p-3 rounded-lg text-sm text-center border ${uploadStatus.includes('failed') ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-green-500/10 border-green-500/20 text-green-400'}`}>
+                                        {uploadStatus}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- AGENT REVIEW TAB --- */}
+                    {activeTab === 'review' && (
+                        <div className="h-full flex flex-col max-w-4xl mx-auto">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                                    <Search className="w-5 h-5 text-yellow-400" />
+                                    Agent Review Queue
+                                </h2>
+                                <button
+                                    onClick={fetchReviewQueries}
+                                    className="p-2 hover:bg-gray-800 rounded-lg transition-colors text-gray-400 hover:text-white"
+                                    title="Refresh"
+                                >
+                                    <RefreshCw className={`w-4 h-4 ${reviewLoading ? 'animate-spin' : ''}`} />
+                                </button>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto space-y-4 pr-2">
+                                {reviewQueries.length === 0 && !reviewLoading ? (
+                                    <div className="text-center py-12 text-gray-500 border border-gray-800 rounded-xl bg-gray-800/30">
+                                        <CheckCircle className="w-12 h-12 mx-auto mb-3 opacity-50 text-green-500" />
+                                        <p>All queries resolved! Great job.</p>
+                                    </div>
+                                ) : (
+                                    reviewQueries.map((q) => (
+                                        <div
+                                            key={q.id}
+                                            className={`p-4 rounded-lg border transition-all ${q.status === 'resolved'
+                                                ? 'bg-green-900/10 border-green-500/30'
+                                                : 'bg-gray-800 border-gray-700'
+                                                }`}
+                                        >
+                                            <div className="flex justify-between items-start mb-2">
+                                                <span className={`px-2 py-1 rounded text-xs font-bold uppercase tracking-wider ${q.status === 'resolved'
+                                                    ? 'bg-green-500/20 text-green-400'
+                                                    : 'bg-yellow-500/20 text-yellow-400'
+                                                    }`}>
+                                                    {q.status}
+                                                </span>
+                                                <span className="text-xs text-gray-500 font-mono">
+                                                    {new Date(q.created_at).toLocaleString()}
+                                                </span>
+                                            </div>
+
+                                            <p className="text-lg font-medium text-gray-200 mb-2">"{q.query}"</p>
+
+                                            <div className="flex flex-col gap-1 mb-3 text-sm text-gray-400 pl-2 border-l-2 border-gray-700">
+                                                {q.user_id && (
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-gray-500 text-xs uppercase font-bold">User</span>
+                                                        <span className="text-gray-300">{q.user_id}</span>
+                                                    </div>
+                                                )}
+                                                {q.bot_response && (
+                                                    <div className="flex flex-col gap-1 mt-1">
+                                                        <span className="text-gray-500 text-xs uppercase font-bold">Bot Answer</span>
+                                                        <p className="text-gray-300 italic line-clamp-2 hover:line-clamp-none cursor-pointer transition-all bg-gray-900/50 p-2 rounded">{q.bot_response}</p>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {q.resolution_details && (
+                                                <div className="mt-3 p-3 bg-green-900/20 border border-green-500/20 rounded-lg flex items-start gap-3">
+                                                    <CheckCircle className="w-5 h-5 text-green-500 mt-0.5 shrink-0" />
+                                                    <div>
+                                                        <p className="text-sm font-semibold text-green-400">Auto-Resolved</p>
+                                                        <p className="text-sm text-green-300/80">{q.resolution_details}</p>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- MONITOR TAB --- */}
+                    {activeTab === 'monitor' && (
+                        <div className="h-full bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+                            <iframe
+                                src="http://localhost:3001/d/llm-overview/llm-service-overview?orgId=1&refresh=5s&kiosk"
+                                width="100%"
+                                height="100%"
+                                frameBorder="0"
+                                title="Grafana Dashboard"
+                            />
+                        </div>
+                    )}
+
+                </div>
+            </main>
         </div>
     );
 };

@@ -189,6 +189,15 @@ class RAGPipeline:
         is_unfound = self._guardrails.is_unfound(answer, max_similarity)
         missing_info = None
         if is_unfound:
+            # HALLUCINATION FIX:
+            # If flagged as unfound (likely due to low score) BUT the LLM generated 
+            # a positive/helpful answer (hallucination), we must suppress it.
+            if not self._guardrails.is_response_negative(answer):
+                answer = (
+                    "I'm sorry, I don't have enough information in the provided documentation "
+                    "to answer that question accurately."
+                )
+            
             missing_info = self._guardrails.extract_missing_info(
                 answer, sanitized_query
             )

@@ -48,6 +48,13 @@ class Settings(BaseSettings):
         description="Comma-separated Hugging Face fallback models"
     )
 
+    # --- OpenRouter ---
+    openrouter_api_key: str = Field("", description="OpenRouter API key (optional)")
+    openrouter_model: str = Field("openai/gpt-3.5-turbo", description="OpenRouter model")
+    openrouter_site_url: str = Field("http://localhost:3000", description="Your site URL for OpenRouter ranking")
+    openrouter_site_name: str = Field("Onboarding Assistant", description="Your site name for OpenRouter ranking")
+    openrouter_embedding_model: str = Field("openai/text-embedding-3-small", description="OpenRouter embedding model")
+
     # --- Voyage AI ---
     voyage_api_key: str = Field("", description="Voyage AI API key (optional)")
     voyage_embedding_model: str = Field("voyage-4-large", description="Voyage embedding model")
